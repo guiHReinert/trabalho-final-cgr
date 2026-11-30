@@ -9,7 +9,7 @@ Ke 0.000000 0.000000 0.000000
 Ni 1.500000
 d 1.000000
 illum 2
-map_Kd textura/01_capa.bmp
+map_Kd textures/capa.bmp
 
 newmtl ContraCapa
 Ns 250.000000
@@ -19,7 +19,7 @@ Ke 0.000000 0.000000 0.000000
 Ni 1.500000
 d 1.000000
 illum 2
-map_Kd textura/02_contracapa.bmp
+map_Kd textures/contracapa.bmp
 
 newmtl Lombada
 Ns 250.000000
@@ -29,7 +29,7 @@ Ke 0.000000 0.000000 0.000000
 Ni 1.500000
 d 1.000000
 illum 2
-map_Kd textura/03_lombada.bmp
+map_Kd textures/lombada.bmp
 
 newmtl PagsAbaixo
 Ns 250.000000
@@ -39,7 +39,7 @@ Ke 0.000000 0.000000 0.000000
 Ni 1.500000
 d 1.000000
 illum 2
-map_Kd textura/05_paginas_abaixo.bmp
+map_Kd textures/paginas_abaixo.bmp
 
 newmtl PagsAcima
 Ns 250.000000
@@ -49,7 +49,7 @@ Ke 0.000000 0.000000 0.000000
 Ni 1.500000
 d 1.000000
 illum 2
-map_Kd textura/04_paginas_acima.bmp
+map_Kd textures/paginas_acima.bmp
 
 newmtl PagsLateral
 Ns 250.000000
@@ -59,4 +59,4 @@ Ke 0.000000 0.000000 0.000000
 Ni 1.500000
 d 1.000000
 illum 2
-map_Kd textura/06_paginas_lateral.bmp
+map_Kd textures/paginas_lateral.bmp

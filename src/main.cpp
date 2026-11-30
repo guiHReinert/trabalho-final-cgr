@@ -1,11 +1,20 @@
-
 // External
 #include "WavefrontMTL.h"
 
+// Custom
+#include "class/Shader.hpp"
+
 #include "obj_loader.hpp"
-#include "shader.hpp"
 #include "vboindexer.hpp"
 #include "bmp_loader.hpp"
+
+#define RADIOSITY_TEXTURE_SIZE 32
+#define WINDOW_X 800
+#define WINDOW_Y 600
+
+void framebuffer_size_callback(GLFWwindow* window, int width, int height);
+void escapeInput(GLFWwindow* window);
+bool key_pressed(GLFWwindow* window, int key);
 
 int main() {
 
@@ -16,8 +25,9 @@ int main() {
   // Dir with the objects
   std::string str_objdir = "assets";
   std::string str_objname;
-  std::cout << "Enter the object\"s name to render the Radiosity algorithm:\n\n >> ";
-  std::cin >> str_objname;
+  // std::cout << std::endl << "Enter the object\"s name to render the Radiosity algorithm:\n\n >> ";
+  // std::cin >> str_objname;
+  str_objname = "livro";
   std::cout << std::endl;
   std::transform(
     str_objname.begin(), str_objname.end(), str_objname.begin(), ::tolower 
@@ -30,9 +40,13 @@ int main() {
 
   //---------------------------------------------------------------------------
 
-  // Init GLEW
+  /*
+          I-N-I-T-I-A-T-I-O-N
+  */
+
+  // Init GLFW
   if(!glfwInit()) {
-    fprintf(stderr, "Failed to initialize GLFW.\n");
+    std::cout << "Failed to initialize GLFW" << std::endl;
     return -1;
   }
 
@@ -42,35 +56,54 @@ int main() {
   glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
 
   GLFWwindow* window;
-  window = glfwCreateWindow(1024, 768, file_path, NULL, NULL);
+  window = glfwCreateWindow(WINDOW_X, WINDOW_Y, file_path, NULL, NULL);
 
   if(window == NULL) {
-    fprintf(stderr,
-      "Failed to open GLFW window. If you have an Intel GPU, they are not 3.3 compatible. Try the 2.1 version of the tutorials.\n"
-    );
+    std::cout
+      << "Failed to open GLFW window. If you have an Intel GPU, they are not 3.3 compatible. Try the 2.1 version of the tutorials.\n"
+      << std::endl;
     glfwTerminate();
     return -1;
   }
-
   glfwMakeContextCurrent(window);
-
-  glewExperimental = true;
-  if (glewInit() != GLEW_OK) {
-    fprintf(stderr, "Failed to initialize GLEW\n");
-    glfwTerminate();
-    return -1;
-  }
-
   glfwSetInputMode(window, GLFW_STICKY_KEYS, GL_TRUE);
 
-  // Background color
-  glClearColor(0.0, 0.0, 0.0, 1.0); // black
+  // Init GLAD
+  if (!gladLoadGLLoader((GLADloadproc)glfwGetProcAddress)) {
+    std::cout << "Failed to initialize GLAD" << std::endl;
+    glfwTerminate();
+    return -1;
+  }
+  glViewport(0, 0, WINDOW_X, WINDOW_Y);
+
+  glfwSetFramebufferSizeCallback(window, framebuffer_size_callback);  
+
+  // Radiosity cap2
+  // glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+  // glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+
+  // unsigned int attachments[4] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1, GL_COLOR_ATTACHMENT2, GL_COLOR_ATTACHMENT3 };
+  // glDrawBuffers(4, attachments);
+
+  // glViewport(0, 0, RADIOSITY_TEXTURE_SIZE, RADIOSITY_TEXTURE_SIZE);
+
+  int lampCounter = 0;
+
+  //Create readback buffers for all of the texture data
+  std::vector<GLfloat> worldspacePositionDataBuffer(RADIOSITY_TEXTURE_SIZE * RADIOSITY_TEXTURE_SIZE * 3);
+  std::vector<GLfloat> normalVectorDataBuffer(RADIOSITY_TEXTURE_SIZE * RADIOSITY_TEXTURE_SIZE * 3);
+
+  std::vector<GLfloat> idDataBuffer(RADIOSITY_TEXTURE_SIZE * RADIOSITY_TEXTURE_SIZE * 3);
+  std::vector<GLfloat> uvDataBuffer(RADIOSITY_TEXTURE_SIZE * RADIOSITY_TEXTURE_SIZE * 3);
+
+
+
+
+
 
   /*
           V-B-O / V-A-O   I-N-D-E-X-I-N-G
   */
-
-  // Indexing VBO with VAO
 
   GLuint VertexArrayID;
   glGenVertexArrays(1, &VertexArrayID);
@@ -86,6 +119,8 @@ int main() {
     glfwTerminate();
     return -1;
   }
+
+  // Indexing VBO
   std::vector<unsigned short> indices;
   std::vector<glm::vec3> indexed_vertices;
   std::vector<glm::vec2> indexed_uvs;
@@ -95,39 +130,65 @@ int main() {
     indices, indexed_vertices, indexed_uvs, indexed_normals
   );
 
-  // VERIFICAR
-std::unordered_map<std::string, std::vector<unsigned short>> material_indices;
+  // Radiosity vertices
+  std::vector<RadiosityVertex> radiosity_vertices;
+  unsigned int triangle_id = 1;
 
-for(size_t i = 0; i < str_materials.size(); i++) {
-  material_indices[str_materials[i]].push_back(indices[i * 3]);
-  material_indices[str_materials[i]].push_back(indices[i * 3 + 1]);
-  material_indices[str_materials[i]].push_back(indices[i * 3 + 2]);
-}
-std::vector<unsigned short> sorted_indices;
-std::unordered_map<std::string, size_t> material_offsets;
+  for(size_t i=0; i<indices.size(); i+=3) {
+    
+    // Generate RGB ID
+    float redValue            = triangle_id % 256;
+    int   greenRemainingValue = triangle_id / 256;
+    float greenValue          = greenRemainingValue % 256;
+    int   blueRemainingValue  = greenRemainingValue / 256;
+    float blueValue           = blueRemainingValue % 256;
+    glm::vec3 id(redValue/255.0f, greenValue/255.0f, blueValue/255.0f);
 
-for(const auto& material : material_indices) {
-  material_offsets[material.first] = sorted_indices.size();
-  sorted_indices.insert(
-    sorted_indices.end(),
-    material.second.begin(),
-    material.second.end()
-  );
-}
-  // VERIFICAR
+    // Get the three vertices of the triangle
+    for(size_t j=0; j<3; j++) {
+      unsigned short index = indices[i + j];
 
-  for(size_t i = 0; i < 5 && i < indexed_uvs.size(); i++) {
-    printf("UV[%zu]: %f, %f\n",
-      i,
-      indexed_uvs[i].x,
-      indexed_uvs[i].y
+      RadiosityVertex vertex;
+      vertex.position = indexed_vertices[index];
+      vertex.normal   = indexed_normals[index];
+      vertex.uv       = indexed_uvs[index];
+      vertex.rgbID    = id;
+
+      radiosity_vertices.push_back(vertex);
+    }
+    // Every triangle have an unique ID
+    triangle_id += 10;
+  }
+
+  std::cout << "Radiosity vertices: " << radiosity_vertices.size() << std::endl;
+  std::cout << "Radiosity triangles: " << radiosity_vertices.size() / 3 << std::endl;
+
+  // Indexing material vertices
+  std::unordered_map<std::string,std::vector<unsigned short>> material_indices;
+  for(size_t i = 0; i < str_materials.size(); i++) { // Per triangle
+    material_indices[str_materials[i]].push_back(indices[i*3]);
+    material_indices[str_materials[i]].push_back(indices[i*3+1]);
+    material_indices[str_materials[i]].push_back(indices[i*3+2]);
+  }
+
+  std::vector<unsigned short> sorted_indices;
+  std::unordered_map<std::string,size_t> material_offsets;
+  for(const auto& material : material_indices) {
+    material_offsets[material.first] = sorted_indices.size();
+    sorted_indices.insert(
+      sorted_indices.end(),
+      material.second.begin(),
+      material.second.end()
     );
   }
 
-  printf("Vertices: %zu -> %zu (indexed), %zu indices\n",
-    vertices.size(), indexed_vertices.size(), indices.size());
+  std::cout
+    << "Vertices: " << vertices.size()
+    << " (indexed: " << indexed_vertices.size()
+    << "); " << indices.size()
+    << " indices." << std::endl;
 
-  // Main vertex buffers
+  // Vertex buffers
   GLuint vertexbuffer;
   glGenBuffers(1, &vertexbuffer);
   glBindBuffer(GL_ARRAY_BUFFER, vertexbuffer);
@@ -159,61 +220,62 @@ for(const auto& material : material_indices) {
     GL_STATIC_DRAW
   );
 
-  //---------------------------------------------------------------------------
-
-  /*
-          S-H-A-D-E-R-S
-  */
-
-  GLuint programID = LoadShaders(
-    "shader/SimpleVertexShader.vertexshader",
-    "shader/SimpleFragmentShader.fragmentshader"
- );
-  if (programID == 0) {
-    fprintf(stderr, "Failed to load shaders.\n");
-    glfwTerminate();
-    return -1;
-  }
-
-  // glPolygonMode(GL_FRONT_AND_BACK, GL_LINE); // View the wireframe
-  glPolygonMode(GL_FRONT_AND_BACK, GL_FILL); // View the textures
-
-  //---------------------------------------------------------------------------
-
-  /*
-          M-O-D-E-L / V-I-E-W / P-R-O-J-E-C-T-I-O-N
-  */
-
-  // Set of vertices from the original object. The origin is relative to the
-  // object's center (Model Space)
-  glm::mat4 Model = glm::mat4(1.0f);
-
-  // The camera's position.
-  glm::mat4 View = glm::lookAt(
-    // the position of your camera, in world space
-    glm::vec3(0.3, 0.3, 0.3),
-    // where you want to look at, in world space
-    glm::vec3(0, 0, 0),
-    // Direct: (0,1,0); Upside-down: (0,-1,0)
-    glm::vec3(0, 1, 0)
+  GLuint uvbuffer;            
+  glGenBuffers(1, &uvbuffer);           
+  glBindBuffer(GL_ARRAY_BUFFER, uvbuffer);
+  glBufferData(
+    GL_ARRAY_BUFFER,
+    indexed_uvs.size() * sizeof(glm::vec2),
+    &indexed_uvs[0],
+    GL_STATIC_DRAW
   );
 
-    glm::mat4 Projection = glm::perspective(
-    // FOV: Vertical Field of View, in radians.
-    glm::radians(45.0f),
-    // Aspect Ratio.
-    1024.0f / 768.0f,
-    // Near clipping plane. Keep as big as possible, or you'll get precision issues.
-    0.1f,
-    // Far clipping plane. Keep as little as possible.
-    100.0f);
+  // -------------------------------------------------------------------------
 
-  // The multiplication for ModelViewProjection occurs on the oposite sequence
-  // from the one below, that's why it's called M -> V -> P. It's a
-  // transformation to define the camera's behavior.
-  glm::mat4 MVP = Projection * View * Model;
+  /*
+          V-A-O   A-T-T-R-I-B-U-T-E-S
+  */
 
-  GLuint MatrixID = glGetUniformLocation(programID, "MVP");
+  glBindVertexArray(VertexArrayID);
+
+  // VBO for vertex positions
+  glEnableVertexAttribArray(0);
+  glBindBuffer(GL_ARRAY_BUFFER, vertexbuffer);
+  glVertexAttribPointer(
+    0,
+    3,
+    GL_FLOAT,
+    GL_FALSE,
+    0,
+    (void*)0
+  );
+
+  // VBO for UVs
+  glEnableVertexAttribArray(1);
+  glBindBuffer(GL_ARRAY_BUFFER, uvbuffer);
+  glVertexAttribPointer(
+    1,
+    2,
+    GL_FLOAT,
+    GL_FALSE,
+    0,
+    (void*)0
+  );
+
+  // VBO for normals
+  glEnableVertexAttribArray(2);
+  glBindBuffer(GL_ARRAY_BUFFER, normalbuffer);
+  glVertexAttribPointer(
+    2,
+    3,
+    GL_FLOAT,
+    GL_FALSE,
+    0,
+    (void*)0
+  );
+
+  // EBO
+  glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, elementbuffer);
 
   //---------------------------------------------------------------------------
 
@@ -225,23 +287,15 @@ for(const auto& material : material_indices) {
           T-E-X-T-U-R-E-S
   */
 
-  GLuint TextureID = glGetUniformLocation(
-    programID,
-    "myTextureSampler"
+  Shader ourShader(
+    "shader/SimpleVertexShader.vs",
+    "shader/SimpleFragmentShader.fs"
   );
 
-  GLuint uvbuffer;            
-  glGenBuffers(1, &uvbuffer);           
-  glBindBuffer(GL_ARRAY_BUFFER, uvbuffer);
-  glBufferData(
-    GL_ARRAY_BUFFER,
-    indexed_uvs.size() * sizeof(glm::vec2),
-    &indexed_uvs[0],
-    GL_STATIC_DRAW
-  );
+  GLuint TextureID = glGetUniformLocation(ourShader.ID, "myTextureSampler");
 
-  // List every texture in assets/<NAME>/textura/
-  std::string txtrpath = str_objpath+"/"+"textura"+"/";
+  // List every texture in assets/<NAME>/textures/
+  std::string txtrpath = str_objpath+"/"+"textures"+"/";
   std::vector<std::string> txtrpaths;
   for (const auto& entry : fs::directory_iterator(txtrpath)) {
     if (entry.is_regular_file() && entry.path().extension() == ".bmp") {
@@ -263,67 +317,132 @@ for(const auto& material : material_indices) {
   std::unordered_map<std::string, GLuint> textures;
 
   for(const mtl::Material& material : materials) {
-    std::cout << "Material: " << material.name.value << std::endl;
-    std::cout << "Texture: " << material.map_Kd.file.value << std::endl;
+    // std::cout << "Material: " << material.name.value << std::endl;
+    // std::cout << "Texture: " << material.map_Kd.file.value << std::endl;
     
     std::string path = str_objpath+"/"+material.map_Kd.file.value;
     GLuint texture = loadBMP_custom(path.c_str());
     textures[material.name.value] = texture;
   }
 
+  // Background color
+  glClearColor(0.0, 0.0, 0.0, 1.0); // black
+  
   //---------------------------------------------------------------------------
 
   /*
-          M-A-I-N   R-U-N   S-E-Q-U-E-N-C-E
+          R-E-N-D-E-R-I-N-G
   */
 
-  do {
+  float camera_angle_horizontal = 0.45f;
+  float camera_angle_vertical = 0.6f;
+  float camera_distance = 0.5f;
+
+  bool full_wireframe = true;
+
+  while (!glfwWindowShouldClose(window)) {
+    escapeInput(window);
+
     // Apply Z-Buffer
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
+    glActiveTexture(GL_TEXTURE0);
+
     // Use shaders
-    glUseProgram(programID);
+    ourShader.use();
 
-    // Use MVP
-    glUniformMatrix4fv(MatrixID, 1, GL_FALSE, &MVP[0][0]);
+    /*
+            M-O-D-E-L / V-I-E-W / P-R-O-J-E-C-T-I-O-N
+    */
 
-    // Attributes
+    // Camera
+    glm::vec3 cameraPos = glm::vec3(0.0f, 0.0f, 3.0f);
+    glm::vec3 cameraTarget = glm::vec3(0.0f, 0.0f, 0.0f);
+    glm::vec3 cameraDirection = glm::normalize(cameraPos - cameraTarget);
+    glm::vec3 up = glm::vec3(0.0f, 1.0f, 0.0f); 
+    glm::vec3 cameraRight = glm::normalize(glm::cross(up, cameraDirection));
+    glm::vec3 cameraUp = glm::cross(cameraDirection, cameraRight);
 
-    // VBO / VAO for vertices
-    glEnableVertexAttribArray(0);
-    glBindBuffer(GL_ARRAY_BUFFER, vertexbuffer);
-    glVertexAttribPointer(
-      0,                  // vertex shader location == 0 
-      3,                  // size
-      GL_FLOAT,           // type
-      GL_FALSE,           // normalized?
-      0,                  // stride
-      (void*)0            // array buffer offset
+    // Model
+    glm::mat4 model = glm::mat4(1.0f);
+    // model = glm::rotate( model, (float)glfwGetTime() * glm::radians(50.0f),
+    //   glm::vec3(0.0f, 0.0f, 1.0f)
+    // );  
+
+    // View
+    glm::mat4 view = glm::mat4(1.0f);
+
+    // Controls
+    if(glfwGetKey(window, GLFW_KEY_LEFT) == GLFW_PRESS)
+      camera_angle_horizontal -= 0.03f;
+    if(glfwGetKey(window, GLFW_KEY_RIGHT) == GLFW_PRESS)
+      camera_angle_horizontal += 0.03f;
+    if(glfwGetKey(window, GLFW_KEY_UP) == GLFW_PRESS) {
+      if(glfwGetKey(window, GLFW_KEY_LEFT_SHIFT)) {
+        camera_distance -= 0.03f;
+      } else {
+        camera_angle_vertical += 0.03f;
+      }
+    }
+    if(glfwGetKey(window, GLFW_KEY_DOWN) == GLFW_PRESS) {
+      if(glfwGetKey(window, GLFW_KEY_LEFT_SHIFT)) {
+        camera_distance += 0.03f;
+      } else {
+        camera_angle_vertical -= 0.03f;
+      }
+    }
+    // Return to initial view
+    if(glfwGetKey(window, GLFW_KEY_R) == GLFW_PRESS) {
+        camera_angle_horizontal = 0.45f;
+        camera_angle_vertical = 0.6f;
+        camera_distance = 0.5f;
+    }
+
+    // Prevents the object to invert rotation direction
+    camera_angle_vertical = glm::clamp(
+      camera_angle_vertical,
+      glm::radians(-85.0f),
+      glm::radians(85.0f)
     );
 
-    // VBO / VAO for UVs
-    glEnableVertexAttribArray(1);
-    glBindBuffer(GL_ARRAY_BUFFER, uvbuffer);
-    glVertexAttribPointer(
-      1,                  // attribute
-      2,                  // size
-      GL_FLOAT,           // type
-      GL_FALSE,           // normalized?
-      0,                  // stride
-      (void*)0            // array buffer offset
+    float camX = cos(camera_angle_vertical)*sin(camera_angle_horizontal)*camera_distance;
+    float camY = sin(camera_angle_vertical)*camera_distance;
+    float camZ = cos(camera_angle_vertical)*cos(camera_angle_horizontal)*camera_distance;
+    view = glm::lookAt(
+      glm::vec3(camX, camY, camZ),
+      glm::vec3(0.0f, 0.0f, 0.0f),
+      glm::vec3(0.0f, 1.0f, 0.0f)
     );
+    
+    // Projection
+    int width, height;
+    glfwGetFramebufferSize(window, &width, &height);
+    
+    glm::mat4 projection = glm::mat4(1.0f);
+    projection = glm::perspective(
+      glm::radians(45.0f),
+      (float)width / (float)height,
+      0.1f,
+      100.0f
+    );
+    
+    // pass transformation matrices to the shader
+    // note: currently we set the projection matrix each frame, but since the
+    // projection matrix rarely changes it's often best practice to set it
+    // outside the main loop only once.
+    ourShader.setMat4("model", model);
+    ourShader.setMat4("view", view);
+    ourShader.setMat4("projection", projection);
 
-    // VBO / VAO for normals
-    glEnableVertexAttribArray(2);
-    glBindBuffer(GL_ARRAY_BUFFER, normalbuffer);
-    glVertexAttribPointer(
-      2,                  // attribute
-      3,                  // size
-      GL_FLOAT,           // type
-      GL_FALSE,           // normalized?
-      0,                  // stride
-      (void*)0            // array buffer offset
-    );
+    // Switch beetween lined wireframe and full
+    if(key_pressed(window, GLFW_KEY_W)) {
+      full_wireframe = !full_wireframe;
+    }
+    if(full_wireframe) {
+      glPolygonMode(GL_FRONT_AND_BACK, GL_FILL); // View the textures
+    } else {
+      glPolygonMode(GL_FRONT_AND_BACK, GL_LINE); // View the wireframe
+    }
 
     //-------------------------------------------------------------------------
 
@@ -331,13 +450,10 @@ for(const auto& material : material_indices) {
             D-R-A-W-I-N-G
     */
 
-    // Index buffer
-    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, elementbuffer);
+    glBindVertexArray(VertexArrayID);
 
-    // VERIFICAR
     // Draw the triangles
     for(const auto& material : material_indices) {
-      glActiveTexture(GL_TEXTURE0);
       glBindTexture(GL_TEXTURE_2D, textures.at(material.first));
       glUniform1i(TextureID, 0);
 
@@ -348,23 +464,42 @@ for(const auto& material : material_indices) {
         (void*)(material_offsets[material.first] * sizeof(unsigned short))
       );
     }
-    // VERIFICAR
 
     //-------------------------------------------------------------------------
 
     glfwSwapBuffers(window);
     glfwPollEvents();
-
-  } while(glfwGetKey(window, GLFW_KEY_ESCAPE) != GLFW_PRESS &&
-    glfwWindowShouldClose(window) == 0);
+  }
 
   // Cleaning
   glDeleteBuffers(1, &vertexbuffer);
   glDeleteBuffers(1, &normalbuffer);
   glDeleteBuffers(1, &elementbuffer);
-  glDeleteProgram(programID);
+  glDeleteProgram(ourShader.ID);
   glDeleteVertexArrays(1, &VertexArrayID);
   glfwTerminate();
 
   return 0;
+}
+
+void framebuffer_size_callback(GLFWwindow* window, int width, int height) {
+  glViewport(0, 0, width, height);
+}  
+
+void escapeInput(GLFWwindow *window) {
+    if(glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS)
+        glfwSetWindowShouldClose(window, true);
+}
+
+bool key_pressed(GLFWwindow* window, int key) {
+  static std::unordered_map<int,bool> key_states;
+  if(glfwGetKey(window, key) == GLFW_PRESS) {
+    if(!key_states[key]) {
+      key_states[key] = true;
+      return true;
+    }
+  } else {
+    key_states[key] = false;
+  }
+  return false;
 }
