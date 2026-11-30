@@ -1,7 +1,7 @@
 #ifndef OBJLOADER_HPP
 #define OBJLOADER_HPP
 
-#include "standard.hpp"
+#include "global_header.hpp"
 
 bool loadOBJ(
   const char * path,

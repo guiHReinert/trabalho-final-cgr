@@ -1,7 +1,7 @@
 #ifndef BMPLOADER_HPP
 #define BMPLOADER_HPP
 
-#include "standard.hpp"
+#include "global_header.hpp"
 
 GLuint loadBMP_custom(const char * imagepath);
 GLuint loadTGA_glfw(const char * imagepath);

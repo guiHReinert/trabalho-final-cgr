@@ -1,4 +1,5 @@
 
+// External
 #include "WavefrontMTL.h"
 
 #include "obj_loader.hpp"
@@ -13,7 +14,7 @@ int main() {
   */
 
   // Dir with the objects
-  std::string str_objdir = "objeto";
+  std::string str_objdir = "assets";
   std::string str_objname;
   std::cout << "Enter the object\"s name to render the Radiosity algorithm:\n\n >> ";
   std::cin >> str_objname;
@@ -36,8 +37,8 @@ int main() {
   }
 
   glfwWindowHint(GLFW_SAMPLES, 4);
-  glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
-  glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
+  glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 4);
+  glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 5);
   glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
 
   GLFWwindow* window;
@@ -239,7 +240,7 @@ for(const auto& material : material_indices) {
     GL_STATIC_DRAW
   );
 
-  // List every texture in objeto/<NAME>/textura/
+  // List every texture in assets/<NAME>/textura/
   std::string txtrpath = str_objpath+"/"+"textura"+"/";
   std::vector<std::string> txtrpaths;
   for (const auto& entry : fs::directory_iterator(txtrpath)) {

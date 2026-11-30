@@ -4,7 +4,7 @@
 #ifndef VBOINDEXER_HPP
 #define VBOINDEXER_HPP
 
-#include "standard.hpp"
+#include "global_header.hpp"
 
 void indexVBO(
 	std::vector<glm::vec3> & in_vertices,
