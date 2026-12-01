@@ -17,6 +17,8 @@ Abaixo disponibilizo uma tabela com a descrição manual das tarefas. Também h�
 |Renderização de uma única textura (capa do livro)|28/11|12h12|28/11|13h|-1d|
 |Todos os arquivos BMP são lidos no dir do objeto|28/11|13h|28/11|14h20|-1d|
 |Implementação das texturas indexadas ao objeto|27/11|20h40|28/11|16h50|-1d|
-|Adaptações do formato do código para LearnOpenGL|29/11|13h|29/11|PLACEHOLDER|18h|
+|Adaptações do formato do código para LearnOpenGL|29/11|13h|29/11|18h|-1d|
 |Introdução de Controles de Câmera|30/11|8h30|30/11|13h40|-1d|
 |Introdução de Controles de mesh (wireframe/texturizado)|30/11|13h40|30/11|14h30|-1d|
+|Adaptação da estrutura geométrica do objeto para radiosidade|30/11|16h|30/11|18h|-1d|
+|Criação do framebuffer para as texturas e depthbuffer|

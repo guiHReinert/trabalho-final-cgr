@@ -2,13 +2,13 @@
 #include "WavefrontMTL.h"
 
 // Custom
+#include "class/Renderer.hpp"
 #include "class/Shader.hpp"
 
 #include "obj_loader.hpp"
 #include "vboindexer.hpp"
 #include "bmp_loader.hpp"
 
-#define RADIOSITY_TEXTURE_SIZE 32
 #define WINDOW_X 800
 #define WINDOW_Y 600
 
@@ -17,6 +17,8 @@ void escapeInput(GLFWwindow* window);
 bool key_pressed(GLFWwindow* window, int key);
 
 int main() {
+
+  Renderer renderer;
 
   /*
           C-O-L-L-E-C-T   O-B-J-E-C-T
@@ -78,31 +80,8 @@ int main() {
 
   glfwSetFramebufferSizeCallback(window, framebuffer_size_callback);  
 
-  // Radiosity cap2
-  // glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-  // glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-
-  // unsigned int attachments[4] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1, GL_COLOR_ATTACHMENT2, GL_COLOR_ATTACHMENT3 };
-  // glDrawBuffers(4, attachments);
-
-  // glViewport(0, 0, RADIOSITY_TEXTURE_SIZE, RADIOSITY_TEXTURE_SIZE);
-
-  int lampCounter = 0;
-
-  //Create readback buffers for all of the texture data
-  std::vector<GLfloat> worldspacePositionDataBuffer(RADIOSITY_TEXTURE_SIZE * RADIOSITY_TEXTURE_SIZE * 3);
-  std::vector<GLfloat> normalVectorDataBuffer(RADIOSITY_TEXTURE_SIZE * RADIOSITY_TEXTURE_SIZE * 3);
-
-  std::vector<GLfloat> idDataBuffer(RADIOSITY_TEXTURE_SIZE * RADIOSITY_TEXTURE_SIZE * 3);
-  std::vector<GLfloat> uvDataBuffer(RADIOSITY_TEXTURE_SIZE * RADIOSITY_TEXTURE_SIZE * 3);
-
-
-
-
-
-
   /*
-          V-B-O / V-A-O   I-N-D-E-X-I-N-G
+          V-B-O   I-N-D-E-X-I-N-G
   */
 
   GLuint VertexArrayID;
@@ -130,39 +109,6 @@ int main() {
     indices, indexed_vertices, indexed_uvs, indexed_normals
   );
 
-  // Radiosity vertices
-  std::vector<RadiosityVertex> radiosity_vertices;
-  unsigned int triangle_id = 1;
-
-  for(size_t i=0; i<indices.size(); i+=3) {
-    
-    // Generate RGB ID
-    float redValue            = triangle_id % 256;
-    int   greenRemainingValue = triangle_id / 256;
-    float greenValue          = greenRemainingValue % 256;
-    int   blueRemainingValue  = greenRemainingValue / 256;
-    float blueValue           = blueRemainingValue % 256;
-    glm::vec3 id(redValue/255.0f, greenValue/255.0f, blueValue/255.0f);
-
-    // Get the three vertices of the triangle
-    for(size_t j=0; j<3; j++) {
-      unsigned short index = indices[i + j];
-
-      RadiosityVertex vertex;
-      vertex.position = indexed_vertices[index];
-      vertex.normal   = indexed_normals[index];
-      vertex.uv       = indexed_uvs[index];
-      vertex.rgbID    = id;
-
-      radiosity_vertices.push_back(vertex);
-    }
-    // Every triangle have an unique ID
-    triangle_id += 10;
-  }
-
-  std::cout << "Radiosity vertices: " << radiosity_vertices.size() << std::endl;
-  std::cout << "Radiosity triangles: " << radiosity_vertices.size() / 3 << std::endl;
-
   // Indexing material vertices
   std::unordered_map<std::string,std::vector<unsigned short>> material_indices;
   for(size_t i = 0; i < str_materials.size(); i++) { // Per triangle
@@ -187,6 +133,12 @@ int main() {
     << " (indexed: " << indexed_vertices.size()
     << "); " << indices.size()
     << " indices." << std::endl;
+
+  // --------------------------------------------------------------------------
+
+  /*
+          V-A-O   I-N-D-E-X-I-N-G
+  */
 
   // Vertex buffers
   GLuint vertexbuffer;
@@ -241,41 +193,337 @@ int main() {
   // VBO for vertex positions
   glEnableVertexAttribArray(0);
   glBindBuffer(GL_ARRAY_BUFFER, vertexbuffer);
-  glVertexAttribPointer(
-    0,
-    3,
-    GL_FLOAT,
-    GL_FALSE,
-    0,
-    (void*)0
-  );
+  glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 0, (void*)0);
 
   // VBO for UVs
   glEnableVertexAttribArray(1);
   glBindBuffer(GL_ARRAY_BUFFER, uvbuffer);
-  glVertexAttribPointer(
-    1,
-    2,
-    GL_FLOAT,
-    GL_FALSE,
-    0,
-    (void*)0
-  );
+  glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 0, (void*)0);
 
   // VBO for normals
   glEnableVertexAttribArray(2);
   glBindBuffer(GL_ARRAY_BUFFER, normalbuffer);
-  glVertexAttribPointer(
-    2,
-    3,
-    GL_FLOAT,
-    GL_FALSE,
-    0,
-    (void*)0
-  );
+  glVertexAttribPointer(2, 3, GL_FLOAT, GL_FALSE, 0, (void*)0);
 
   // EBO
   glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, elementbuffer);
+
+
+  // --------------------------------------------------------------------------
+
+  /*
+          R-A-D-I-O-S-I-T-Y   I-N-D-E-X-I-N-G
+  */
+
+  // Creating the radiosity vertices
+  std::vector<RadiosityVertex> radiosity_vertices;
+  unsigned int triangle_id = 1;
+
+  for(size_t i=0; i<indices.size(); i+=3) {
+    
+    // Generate RGB ID
+    float redValue            = triangle_id % 256;
+    int   greenRemainingValue = triangle_id / 256;
+    float greenValue          = greenRemainingValue % 256;
+    int   blueRemainingValue  = greenRemainingValue / 256;
+    float blueValue           = blueRemainingValue % 256;
+    glm::vec3 id(redValue/255.0f, greenValue/255.0f, blueValue/255.0f);
+
+    // Get the three vertices of the triangle
+    for(size_t j=0; j<3; j++) {
+      unsigned short index = indices[i + j];
+
+      RadiosityVertex vertex;
+      vertex.position = indexed_vertices[index];
+      vertex.normal   = indexed_normals[index];
+      vertex.uv       = indexed_uvs[index];
+      vertex.rgbID    = id;
+
+      radiosity_vertices.push_back(vertex);
+    }
+    // Every triangle has a unique ID
+    triangle_id += 10;
+  }
+
+  // Group radiosity vertices by material
+  std::unordered_map<std::string, std::vector<RadiosityVertex>>
+    material_radiosity_vertices;
+
+  for(size_t i = 0; i < str_materials.size(); i++) {
+    for(size_t j = 0; j < 3; j++) {
+      material_radiosity_vertices[str_materials[i]].push_back(
+        radiosity_vertices[i * 3 + j]
+      );
+    }
+  }
+
+  // Consolidate material vertices
+  std::vector<RadiosityVertex> sorted_radiosity_vertices;
+
+  std::unordered_map<std::string, std::pair<GLint, GLsizei>>
+    material_draw_ranges;
+
+  for(const auto& material : material_radiosity_vertices) {
+    GLint first = sorted_radiosity_vertices.size();
+    GLsizei count = material.second.size();
+
+    material_draw_ranges[material.first] = {first, count};
+
+    sorted_radiosity_vertices.insert(
+      sorted_radiosity_vertices.end(),
+      material.second.begin(),
+      material.second.end()
+    );
+  }
+
+  // Indexing the radiosity vertices
+
+  GLuint radiosity_vbo;
+  glGenBuffers(1, &radiosity_vbo);
+
+  GLuint radiosity_vao;
+  glGenVertexArrays(1, &radiosity_vao);
+  glBindVertexArray(radiosity_vao);
+
+  glBindBuffer(GL_ARRAY_BUFFER, radiosity_vbo);
+  glBufferData(
+    GL_ARRAY_BUFFER,
+    sorted_radiosity_vertices.size() * sizeof(RadiosityVertex),
+    sorted_radiosity_vertices.data(),
+    GL_STATIC_DRAW
+  );
+
+  // Vertex attributes
+
+  glEnableVertexAttribArray(0);
+  glVertexAttribPointer(
+    0, 3, GL_FLOAT, GL_FALSE,
+    sizeof(RadiosityVertex),
+    (void*)offsetof(RadiosityVertex, position)
+  );
+
+  glEnableVertexAttribArray(1);
+  glVertexAttribPointer(
+    1, 3, GL_FLOAT, GL_FALSE,
+    sizeof(RadiosityVertex),
+    (void*)offsetof(RadiosityVertex, normal)
+  );
+
+  glEnableVertexAttribArray(2);
+  glVertexAttribPointer(
+    2, 2, GL_FLOAT, GL_FALSE,
+    sizeof(RadiosityVertex),
+    (void*)offsetof(RadiosityVertex, uv)
+  );
+
+  glEnableVertexAttribArray(3);
+  glVertexAttribPointer(
+    3, 3, GL_FLOAT, GL_FALSE,
+    sizeof(RadiosityVertex),
+    (void*)offsetof(RadiosityVertex, rgbID)
+  );
+
+  glBindVertexArray(0);
+
+  // --------------------------------------------------------------------------
+
+  /*
+          R-A-D-I-O-S-I-T-Y   F-R-A-M-E-B-U-F-F-E-R
+  */
+
+  // Create framebuffer
+  GLuint radiosity_fbo;
+  glGenFramebuffers(1, &radiosity_fbo);
+  glBindFramebuffer(GL_FRAMEBUFFER, radiosity_fbo);
+
+  // Create textures for the framebuffer
+  GLuint radiosity_textures[4];
+  glGenTextures(4, radiosity_textures);
+
+  for(int i=0; i<4; i++) {
+    glBindTexture(GL_TEXTURE_2D, radiosity_textures[i]);
+
+    glTexImage2D(
+      GL_TEXTURE_2D,
+      0,
+      GL_RGB32F,
+      RADIOSITY_TEXTURE_SIZE,
+      RADIOSITY_TEXTURE_SIZE,
+      0,
+      GL_RGB,
+      GL_FLOAT,
+      nullptr
+    );
+
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+
+    glFramebufferTexture2D(
+      GL_FRAMEBUFFER,
+      GL_COLOR_ATTACHMENT0 + i,
+      GL_TEXTURE_2D,
+      radiosity_textures[i],
+      0
+    );
+  }
+
+  // Configure framebuffer outputs
+  GLuint attachments[4] = {
+    GL_COLOR_ATTACHMENT0,
+    GL_COLOR_ATTACHMENT1,
+    GL_COLOR_ATTACHMENT2,
+    GL_COLOR_ATTACHMENT3
+  };
+  glDrawBuffers(4, attachments);
+
+  // Depthbuffer
+  GLuint radiosity_depthbuffer;
+  glGenRenderbuffers(1, &radiosity_depthbuffer);
+  glBindRenderbuffer(GL_RENDERBUFFER, radiosity_depthbuffer);
+  glRenderbufferStorage(
+    GL_RENDERBUFFER,
+    GL_DEPTH_COMPONENT,
+    RADIOSITY_TEXTURE_SIZE,
+    RADIOSITY_TEXTURE_SIZE
+  );
+  glFramebufferRenderbuffer(
+    GL_FRAMEBUFFER,
+    GL_DEPTH_ATTACHMENT,
+    GL_RENDERBUFFER,
+    radiosity_depthbuffer
+  );
+
+  // Verify framebuffer
+  if(glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+    std::cout << "Radiosity framebuffer is not complete!" << std::endl;
+    return -1;
+  }
+  glBindFramebuffer(GL_FRAMEBUFFER, 0);
+
+   /*
+          R-A-D-I-O-S-I-T-Y   P-R-E-P-R-O-C-E-S-S-I-N-G
+  */
+
+  std::vector<GLfloat> worldspacePositionDataBuffer(
+    RADIOSITY_TEXTURE_SIZE * RADIOSITY_TEXTURE_SIZE * 3,
+    0.0f
+  );
+  std::vector<GLfloat> normal_vector_data_buffer(
+    RADIOSITY_TEXTURE_SIZE * RADIOSITY_TEXTURE_SIZE * 3,
+    0.0f
+  );
+  std::vector<GLfloat> id_data_buffer(
+    RADIOSITY_TEXTURE_SIZE * RADIOSITY_TEXTURE_SIZE * 3,
+    0.0f
+  );
+  std::vector<GLfloat> uv_data_buffer(
+    RADIOSITY_TEXTURE_SIZE * RADIOSITY_TEXTURE_SIZE * 3,
+    0.0f
+  );
+
+  // Store radiosity data per material
+  std::unordered_map<std::string, std::vector<GLfloat>>
+    material_position_data;
+  std::unordered_map<std::string, std::vector<GLfloat>>
+    material_normal_data;
+  std::unordered_map<std::string, std::vector<GLfloat>>
+    material_id_data;
+  std::unordered_map<std::string, std::vector<GLfloat>>
+    material_uv_data;
+
+  Shader preprocess_shader(
+    "shader/Preprocess.vs",
+    "shader/Preprocess.fs"
+  );
+
+  glBindFramebuffer(GL_FRAMEBUFFER, radiosity_fbo);
+
+  glViewport(
+    0,
+    0,
+    RADIOSITY_TEXTURE_SIZE,
+    RADIOSITY_TEXTURE_SIZE
+  );
+
+  preprocess_shader.useProgram();
+
+  glm::mat4 radiosity_model = glm::mat4(1.0f);
+  preprocess_shader.setUniformMat4("model", radiosity_model);
+
+  glBindVertexArray(radiosity_vao);
+
+  glEnable(GL_DEPTH_TEST);
+  glDepthFunc(GL_LESS);
+
+  // Preprocess each material separately
+  for(const auto& material : material_draw_ranges) {
+
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
+    glDrawArrays(
+      GL_TRIANGLES,
+      material.second.first,
+      material.second.second
+    );
+
+    // Read worldspace positions
+    glReadBuffer(GL_COLOR_ATTACHMENT0);
+    glReadPixels(
+      0, 0,
+      RADIOSITY_TEXTURE_SIZE,
+      RADIOSITY_TEXTURE_SIZE,
+      GL_RGB,
+      GL_FLOAT,
+      worldspacePositionDataBuffer.data()
+    );
+
+    // Read worldspace normals
+    glReadBuffer(GL_COLOR_ATTACHMENT1);
+    glReadPixels(
+      0, 0,
+      RADIOSITY_TEXTURE_SIZE,
+      RADIOSITY_TEXTURE_SIZE,
+      GL_RGB,
+      GL_FLOAT,
+      normal_vector_data_buffer.data()
+    );
+
+    // Read triangle IDs
+    glReadBuffer(GL_COLOR_ATTACHMENT2);
+    glReadPixels(
+      0, 0,
+      RADIOSITY_TEXTURE_SIZE,
+      RADIOSITY_TEXTURE_SIZE,
+      GL_RGB,
+      GL_FLOAT,
+      id_data_buffer.data()
+    );
+
+    // Read UV coordinates
+    glReadBuffer(GL_COLOR_ATTACHMENT3);
+    glReadPixels(
+      0, 0,
+      RADIOSITY_TEXTURE_SIZE,
+      RADIOSITY_TEXTURE_SIZE,
+      GL_RGB,
+      GL_FLOAT,
+      uv_data_buffer.data()
+    );
+
+    // Store data for the current material
+    material_position_data[material.first] = worldspacePositionDataBuffer;
+    material_normal_data[material.first] = normal_vector_data_buffer;
+    material_id_data[material.first] = id_data_buffer;
+    material_uv_data[material.first] = uv_data_buffer;
+  }
+
+  glBindFramebuffer(GL_FRAMEBUFFER, 0);
+  glBindVertexArray(0);
+
+  glViewport(0, 0, WINDOW_X, WINDOW_Y);
 
   //---------------------------------------------------------------------------
 
@@ -284,24 +532,24 @@ int main() {
   glDepthFunc(GL_LESS);
 
   /*
-          T-E-X-T-U-R-E-S
+          O-B-J-E-C-T   T-E-X-T-U-R-E-S
   */
 
-  Shader ourShader(
+  Shader geometry_shader(
     "shader/SimpleVertexShader.vs",
     "shader/SimpleFragmentShader.fs"
   );
 
-  GLuint TextureID = glGetUniformLocation(ourShader.ID, "myTextureSampler");
+  GLuint TextureID = glGetUniformLocation(geometry_shader.ID, "myTextureSampler");
 
   // List every texture in assets/<NAME>/textures/
-  std::string txtrpath = str_objpath+"/"+"textures"+"/";
-  std::vector<std::string> txtrpaths;
-  for (const auto& entry : fs::directory_iterator(txtrpath)) {
-    if (entry.is_regular_file() && entry.path().extension() == ".bmp") {
-      txtrpaths.push_back(entry.path().string());
-    }
-  }
+  // std::string txtrpath = str_objpath+"/"+"textures"+"/";
+  // std::vector<std::string> txtrpaths;
+  // for (const auto& entry : fs::directory_iterator(txtrpath)) {
+  //   if (entry.is_regular_file() && entry.path().extension() == ".bmp") {
+  //     txtrpaths.push_back(entry.path().string());
+  //   }
+  // }
 
   // Using the MTL parser from Stefan Falk Johnsen (WavefrontMTL.h)
   mtl::Load mtl_loader;
@@ -348,20 +596,11 @@ int main() {
 
     glActiveTexture(GL_TEXTURE0);
 
-    // Use shaders
-    ourShader.use();
+    geometry_shader.useProgram();
 
     /*
             M-O-D-E-L / V-I-E-W / P-R-O-J-E-C-T-I-O-N
     */
-
-    // Camera
-    glm::vec3 cameraPos = glm::vec3(0.0f, 0.0f, 3.0f);
-    glm::vec3 cameraTarget = glm::vec3(0.0f, 0.0f, 0.0f);
-    glm::vec3 cameraDirection = glm::normalize(cameraPos - cameraTarget);
-    glm::vec3 up = glm::vec3(0.0f, 1.0f, 0.0f); 
-    glm::vec3 cameraRight = glm::normalize(glm::cross(up, cameraDirection));
-    glm::vec3 cameraUp = glm::cross(cameraDirection, cameraRight);
 
     // Model
     glm::mat4 model = glm::mat4(1.0f);
@@ -398,11 +637,15 @@ int main() {
         camera_distance = 0.5f;
     }
 
-    // Prevents the object to invert rotation direction
+    // Prevents the object from inverting rotation direction
     camera_angle_vertical = glm::clamp(
       camera_angle_vertical,
       glm::radians(-85.0f),
       glm::radians(85.0f)
+    );
+    // Prevents the object from inverting zoom direction
+    camera_distance = glm::clamp(
+      camera_distance, 0.2f, 4.0f
     );
 
     float camX = cos(camera_angle_vertical)*sin(camera_angle_horizontal)*camera_distance;
@@ -418,6 +661,11 @@ int main() {
     int width, height;
     glfwGetFramebufferSize(window, &width, &height);
     
+    // Avoid exception from null division
+    if(height == 0) {
+      glfwPollEvents();
+      continue;
+    }
     glm::mat4 projection = glm::mat4(1.0f);
     projection = glm::perspective(
       glm::radians(45.0f),
@@ -425,14 +673,15 @@ int main() {
       0.1f,
       100.0f
     );
+
     
     // pass transformation matrices to the shader
     // note: currently we set the projection matrix each frame, but since the
     // projection matrix rarely changes it's often best practice to set it
     // outside the main loop only once.
-    ourShader.setMat4("model", model);
-    ourShader.setMat4("view", view);
-    ourShader.setMat4("projection", projection);
+    geometry_shader.setUniformMat4("model", model);
+    geometry_shader.setUniformMat4("view", view);
+    geometry_shader.setUniformMat4("projection", projection);
 
     // Switch beetween lined wireframe and full
     if(key_pressed(window, GLFW_KEY_W)) {
@@ -475,16 +724,14 @@ int main() {
   glDeleteBuffers(1, &vertexbuffer);
   glDeleteBuffers(1, &normalbuffer);
   glDeleteBuffers(1, &elementbuffer);
-  glDeleteProgram(ourShader.ID);
+  glDeleteBuffers(1, &radiosity_vbo);
   glDeleteVertexArrays(1, &VertexArrayID);
+  glDeleteVertexArrays(1, &radiosity_vao);
+  glDeleteProgram(geometry_shader.ID);
   glfwTerminate();
 
   return 0;
 }
-
-void framebuffer_size_callback(GLFWwindow* window, int width, int height) {
-  glViewport(0, 0, width, height);
-}  
 
 void escapeInput(GLFWwindow *window) {
     if(glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS)
