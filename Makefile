@@ -12,7 +12,9 @@ GLADOBJ     := $(BUILDDIR)/glad.o
 
 DEPS        := $(OBJECTS:.o=.d)
 LIBOBJECTS  := $(filter-out $(BUILDDIR)/main.o,$(OBJECTS))
-CXXFLAGS    := -O2 -Wall -Wextra -Wno-deprecated-copy -std=c++17
+CXXFLAGS    := 	-O2 -Wall -Wextra \
+								-Wno-deprecated-copy -Wno-catch-value -Wno-unused-variable \
+								-Wno-unused-parameter -Wno-sign-compare -std=c++17
 LIB         := -lglfw
 INC         := -I include -I libs/glad/include
 

@@ -1,7 +1,7 @@
 //Code adapted from https://learnopengl.com/#!Model-Loading/Mesh
 
-#ifndef OBJECTMESH_H
-#define OBJECTMESH_H
+#ifndef MESH_H
+#define MESH_H
 
 #include "global_header.hpp"
 
@@ -19,7 +19,7 @@ struct Texture {
 	std::string path;
 };
 
-class ObjectMesh {
+class Mesh {
 public:
 	std::vector<Vertex> vertices;
 	std::vector<unsigned int> indices;
@@ -44,7 +44,7 @@ public:
 	float overallArea;
 	float texelArea;
 
-	ObjectMesh(std::vector<Vertex>& vertices, std::vector<unsigned int>& indices, std::vector<Texture>& textures, bool isLamp, float scale);
+	Mesh(std::vector<Vertex>& vertices, std::vector<unsigned int>& indices, std::vector<Texture>& textures, bool isLamp, float scale);
 	void draw(Shader& shaderLoader);
 
 private:

@@ -1,28 +1,28 @@
 // Adapted from https://learnopengl.com/code_viewer_gh.php?code=includes/learnopengl/model.h
 // and the corresponding tutorial
 
-#ifndef OBJECTMODEL_H
-#define OBJECTMODEL_H
+#ifndef OMODEL_H
+#define MODEL_H
 
 #include "class/Shader.hpp"
-#include "class/ObjectMesh.hpp"
+#include "class/Mesh.hpp"
 
 unsigned int loadTexture(const char* path, const std::string& directory);
 
-class ObjectModel {
+class Model {
 public:
   bool isLamp;
   float scale;
 
   // It might make more sense to draw everything in the main loop, as I can set specific matrices for
   // lights and non-lights that way
-  std::vector<ObjectMesh> meshes;
+  std::vector<Mesh> meshes;
 
-  ObjectModel(const std::string& path, bool isLamp, float scale);
+  Model(const std::string& path, bool isLamp, float scale);
 
   void draw(Shader& shaderLoader);
 
-  void addMesh(ObjectMesh mesh);
+  void addMesh(Mesh mesh);
 
 private:
 
@@ -43,7 +43,7 @@ private:
   /*
   void processNode(aiNode* node, const aiScene* scene);
 
-  ObjectMesh processMesh(aiMesh* mesh, const aiScene* scene);
+  Mesh processMesh(aiMesh* mesh, const aiScene* scene);
 
   std::vector<Texture> loadMaterialTextures(
     aiMaterial* material,

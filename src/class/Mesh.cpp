@@ -4,10 +4,10 @@
 
 #include "global_header.hpp"
 #include "class/Shader.hpp"
-#include "class/ObjectMesh.hpp"
+#include "class/Mesh.hpp"
 #include "class/RadiosityConfig.hpp"
 
-ObjectMesh::ObjectMesh(std::vector<Vertex>& vertices, std::vector<unsigned int>& indices, std::vector<Texture>& textures, bool isLamp, float scale) {
+Mesh::Mesh(std::vector<Vertex>& vertices, std::vector<unsigned int>& indices, std::vector<Texture>& textures, bool isLamp, float scale) {
 	this->vertices = vertices;
 	this->indices = indices;
 	this->textures = textures;
@@ -45,7 +45,7 @@ ObjectMesh::ObjectMesh(std::vector<Vertex>& vertices, std::vector<unsigned int>&
 }
 
 
-void ObjectMesh::draw(Shader& shaderLoader) {
+void Mesh::draw(Shader& shaderLoader) {
 	unsigned int diffuseNumber = 0;
 	unsigned int specularNumber = 0;
 	unsigned int normalNumber = 0;
@@ -84,7 +84,7 @@ void ObjectMesh::draw(Shader& shaderLoader) {
 	glBindVertexArray(0);
 	glActiveTexture(GL_TEXTURE0);
 }
-void ObjectMesh::setupMesh() {
+void Mesh::setupMesh() {
 
 	for (unsigned int i = 0; i < indices.size(); i += 3) {
 
@@ -99,7 +99,7 @@ void ObjectMesh::setupMesh() {
 	//vertices = std::vector<Vertex>();
 	//indices = std::vector<unsigned int>();
 
-	for (Triangle triangle : triangles) {
+	for (const Triangle& triangle : triangles) {
 		unwrappedVertices.push_back(triangle.vertex1);
 		unwrappedVertices.push_back(triangle.vertex2);
 		unwrappedVertices.push_back(triangle.vertex3);
@@ -112,7 +112,14 @@ void ObjectMesh::setupMesh() {
 	glBindVertexArray(VAO);
 	glBindBuffer(GL_ARRAY_BUFFER, VBO);
 
-	glBufferData(GL_ARRAY_BUFFER, unwrappedVertices.size() * sizeof(Vertex), &unwrappedVertices[0], GL_STATIC_DRAW);
+	if(unwrappedVertices.empty()) {return;}
+	
+	glBufferData(
+		GL_ARRAY_BUFFER,
+		unwrappedVertices.size() * sizeof(Vertex),
+		unwrappedVertices.data(),
+		GL_STATIC_DRAW
+	);
 
 	//Vertex position
 	glEnableVertexAttribArray(0);

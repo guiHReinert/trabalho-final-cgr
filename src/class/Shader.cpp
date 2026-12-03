@@ -41,7 +41,32 @@ void Shader::loadAndCompileShaders(const char* vertexPath, const char* fragmentP
 	}
 	catch (std::ifstream::failure e) {
 		std::cout << "Shader files not successfully read" << std::endl;
+		std::cout << vertexPath << std::endl;
+		std::cout << fragmentPath << std::endl;
 	}
+
+	try {
+    vertexShaderFile.open(vertexPath);
+    fragmentShaderFile.open(fragmentPath);
+
+    std::stringstream vertexShaderStream;
+    std::stringstream fragmentShaderStream;
+
+    vertexShaderStream << vertexShaderFile.rdbuf();
+    fragmentShaderStream << fragmentShaderFile.rdbuf();
+
+    vertexShaderFile.close();
+    fragmentShaderFile.close();
+
+    vertexCode = vertexShaderStream.str();
+    fragmentCode = fragmentShaderStream.str();
+  }
+  catch (const std::ifstream::failure& e) {
+    std::cout << "Shader files not successfully read" << std::endl;
+    std::cout << vertexPath << std::endl;
+    std::cout << fragmentPath << std::endl;
+    return;
+  }
 
 	//TODO: Check if these lead to leaks and/or can be made smart pointers
 	const char* vertexCCode = vertexCode.c_str();

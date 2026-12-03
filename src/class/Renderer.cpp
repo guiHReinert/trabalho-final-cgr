@@ -9,6 +9,7 @@
 //The Camera related code is adapted from https://learnopengl.com/Getting-started/Camera
 //(Note that this is not the case for the mouse_button_callback function, since that function handles lights, not Camera functionality)
 
+#include "class/RadiosityConfig.hpp"
 #include "class/Renderer.hpp"
 
 enum class RENDERER_RESOLUTION : int {
@@ -112,14 +113,14 @@ void Renderer::startRenderer(std::string objectFilepath) {
 		::RADIOSITY_TEXTURE_SIZE = 512;
 	}
 
+  // glfwWindowHint(GLFW_SAMPLES, 4);
+  glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 4);
+  glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 5);
+  glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
 
-	glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 4);
-	glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 5);
-	glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
-
-
-	GLFWwindow* window = glfwCreateWindow(SCREEN_WIDTH, SCREEN_HEIGHT, "Spark", NULL, NULL);
-
+	GLFWwindow* window = glfwCreateWindow(
+		SCREEN_WIDTH, SCREEN_HEIGHT, objectFilepath.c_str(), NULL, NULL
+	);
 	if (window == NULL) {
 		std::cout << "Failed to create window" << std::endl;
 		glfwTerminate();
@@ -132,31 +133,40 @@ void Renderer::startRenderer(std::string objectFilepath) {
 	glfwSetCursorPosCallback(window, mouse_callback);
 	glfwSetMouseButtonCallback(window, mouse_button_callback);
 
-	glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
+	// glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
+	glfwSetInputMode(window, GLFW_STICKY_KEYS, GL_TRUE);
+
+	// Init GLAD
+  if (!gladLoadGLLoader((GLADloadproc)glfwGetProcAddress)) {
+    std::cout << "Failed to initialize GLAD" << std::endl;
+    glfwTerminate();
+  }
+
+  glViewport(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
 
 	glEnable(GL_DEPTH_TEST);
 
 	//The resolve programs use the ShooterMeshSelection vertex shader, since both need to draw a screen-aligned quad
 
-	Shader preprocessShader("../src/Shaders/Preprocess.vs", "../src/Shaders/Preprocess.fs");
+	Shader preprocessShader("shader/Preprocess.vs", "shader/Preprocess.fs");
 
-	Shader preprocessShaderMultisample("../src/Shaders/PreprocessMultisample.vs", "../src/Shaders/PreprocessMultisample.fs");
-	Shader preprocessResolveShader("../src/Shaders/ShooterMeshSelection.vs", "../src/Shaders/PreprocessResolve.fs");
+	Shader preprocessShaderMultisample("shader/PreprocessMultisample.vs", "shader/PreprocessMultisample.fs");
+	Shader preprocessResolveShader("shader/ShooterMeshSelection.vs", "shader/PreprocessResolve.fs");
 
-	Shader shooterMeshSelectionShader("../src/Shaders/ShooterMeshSelection.vs", "../src/Shaders/ShooterMeshSelection.fs");
+	Shader shooterMeshSelectionShader("shader/ShooterMeshSelection.vs", "shader/ShooterMeshSelection.fs");
 
-	Shader lightmapUpdateShader("../src/Shaders/LightmapUpdate.vs", "../src/Shaders/LightmapUpdate.fs");
-	Shader lightmapUpdateShaderMultisample("../src/Shaders/LightmapUpdateMultisample.vs", "../src/Shaders/LightmapUpdateMultisample.fs");
-	Shader lightmapResolveShader("../src/Shaders/ShooterMeshSelection.vs", "../src/Shaders/LightmapResolve.fs");
+	Shader lightmapUpdateShader("shader/LightmapUpdate.vs", "shader/LightmapUpdate.fs");
+	Shader lightmapUpdateShaderMultisample("shader/LightmapUpdateMultisample.vs", "shader/LightmapUpdateMultisample.fs");
+	Shader lightmapResolveShader("shader/ShooterMeshSelection.vs", "shader/LightmapResolve.fs");
 
-	Shader finalRenderShader("../src/Shaders/FinalRender.vs", "../src/Shaders/FinalRender.fs");
+	Shader simpleShader("shader/SimpleVertexShader.vs", "shader/SimpleFragmentShader.fs");
 
-	Shader framebufferDebugShader("../src/Shaders/FramebufferDebug.vs", "../src/Shaders/FramebufferDebug.fs");
+	Shader framebufferDebugShader("shader/FramebufferDebug.vs", "shader/FramebufferDebug.fs");
 
-	Shader hemicubeVisibilityShader("../src/Shaders/HemicubeVisibilityTexture.vs", "../src/Shaders/HemicubeVisibilityTexture.fs");
+	Shader hemicubeVisibilityShader("shader/HemicubeVisibilityTexture.vs", "shader/HemicubeVisibilityTexture.fs");
 
-	ObjectModel mainModel(objectFilepath, false, 1.0);
-	ObjectModel lampModel("../assets/lamp.obj", true, 0.05);
+	Model mainModel(objectFilepath, false, 1.0);
+	Model lampModel("assets/lamp/lamp.obj", true, 0.05);
 
 	lampScale = lampModel.scale;
 
@@ -214,7 +224,18 @@ void Renderer::startRenderer(std::string objectFilepath) {
 	std::vector<unsigned int> debugTextures = std::vector<unsigned int>();
 
 
-	//RENDER LOOP STARTS HERE
+	//---------------------------------------------------------------------------
+
+  /*
+          R-E-N-D-E-R-I-N-G
+  */
+
+	// Background color
+  glClearColor(0.0, 0.0, 0.0, 1.0); // black
+
+	glDisable(GL_CULL_FACE);
+	glEnable(GL_DEPTH_TEST);
+
 	while (!glfwWindowShouldClose(window)) {
 
 		//This section is for the FPS counter and time-keeping for the camera
@@ -240,39 +261,81 @@ void Renderer::startRenderer(std::string objectFilepath) {
 		processInput(window);
 
 		if (addLampMesh) {
-			mainModel.addMesh(lampModel.meshes[0]);
+				mainModel.addMesh(lampModel.meshes[0]);
 
-			addLampMesh = !addLampMesh;
+				addLampMesh = false;
+
+				preprocessDone = 1;
+				meshSelectionNeeded = true;
+				shooterIndex = 0;
 		}
 
 		//Variables for drawing the scene
-		glClearColor(1.0f, 0.898f, 0.8f, 1.0f);
+
 		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
-		finalRenderShader.useProgram();
+		simpleShader.useProgram();
 
-		glm::mat4 projection = glm::perspective(glm::radians(camera.zoom), (float)SCREEN_WIDTH / (float)SCREEN_HEIGHT, 0.1f, 100.0f);
-		//glm::mat4 ortho = glm::ortho(-10.0f, 10.0f, -10.0f, 10.0f, 0.1f, 100.0f);
+
+		/*
+						M-O-D-E-L   V-I-E-W   P-R-O-J-E-C-T-I-O-N
+		*/
+
+		// Projection
+		int framebufferWidth;
+		int framebufferHeight;
+		glfwGetFramebufferSize(window, &framebufferWidth, &framebufferHeight);
+
+		glm::mat4 projection(1.0f);
+		if (framebufferHeight > 0) {
+			projection = glm::perspective(
+				glm::radians(45.0f),
+				static_cast<float>(framebufferWidth) /
+				static_cast<float>(framebufferHeight),
+				0.1f,
+				100.0f
+			);
+		}
+
+		// View
 		glm::mat4 view = camera.getViewMatrix();
-		finalRenderShader.setUniformMat4("projection", projection);
-		finalRenderShader.setUniformMat4("view", view);
 
-		glm::mat4 model;
+		// Model
+		glm::mat4 model = glm::mat4(1.0f);
 		model = glm::scale(model, glm::vec3(mainModel.scale));
-		finalRenderShader.setUniformMat4("model", model);
 
-		finalRenderShader.setUniformBool("addAmbient", addAmbient);
+		simpleShader.setUniformMat4("model", model);
+		simpleShader.setUniformMat4("view", view);
+		simpleShader.setUniformMat4("projection", projection);
+		simpleShader.setUniformBool("addAmbient", addAmbient);
 
-		glEnable(GL_CULL_FACE);
+		// glEnable(GL_CULL_FACE);
 
-		//The preprocess function is called here
+		// The preprocess function is called here
 		if (preprocessDone == 1) {
 
 			if (multisampling) {
-				preprocessMultisample(mainModel, preprocessShaderMultisample, model, preprocessResolveShader, shooterMeshSelectionQuadVAO);
+				preprocessMultisample(
+					mainModel,
+					preprocessShaderMultisample,
+					model,
+					preprocessResolveShader,
+					shooterMeshSelectionQuadVAO
+				);
 			}
 			else {
 				preprocess(mainModel, preprocessShader, model);
+				for (size_t i = 0; i < mainModel.meshes.size(); i++) {
+					const Mesh& mesh = mainModel.meshes[i];
+
+					std::cout
+							<< "Mesh " << i
+							<< " | Lamp: " << mesh.isLamp
+							<< " | Shooters: " << mesh.texturespaceShooterIndices.size()
+							<< " | Radiance: " << mesh.radianceData.size()
+							<< " | Area: " << mesh.overallArea
+							<< std::endl;
+				}
 			}
 
 			//This is needed so preprocess can only be done once
@@ -304,23 +367,40 @@ void Renderer::startRenderer(std::string objectFilepath) {
 
 			//Main body of the radiosity loop
 			if (continuousUpdate) {
-				selectMeshBasedShooter(mainModel, shooterRadiance, shooterWorldspacePos, shooterWorldspaceNormal, shooterUV, shooterMesh);
+				selectMeshBasedShooter(
+					mainModel,
+					shooterRadiance,
+					shooterWorldspacePos,
+					shooterWorldspaceNormal,
+					shooterUV,
+					shooterMesh
+			);
 
-				std::cout << shooterWorldspaceNormal.x << std::endl;
-				std::cout << shooterWorldspaceNormal.y << std::endl;
-				std::cout << shooterWorldspaceNormal.z << std::endl;
+			std::cout << shooterWorldspaceNormal.x << std::endl;
+			std::cout << shooterWorldspaceNormal.y << std::endl;
+			std::cout << shooterWorldspaceNormal.z << std::endl;
 
-				std::vector<glm::mat4> shooterViews;
+			//Used as an "out" variable for createHemicubeTextures()
+			std::vector<glm::mat4> shooterViews;
 
-				unsigned int visibilityTextureSize = 1024;
+			unsigned int visibilityTextureSize = 1024;
 
-				glm::mat4 shooterProj = glm::perspective(glm::radians(90.0f), 1.0f, 0.1f, 100.0f);
+			glm::mat4 shooterProj =
+					glm::perspective(glm::radians(90.0f), 1.0f, 0.1f, 100.0f);
 
-				hemicubeVisibilityShader.useProgram();
-				hemicubeVisibilityShader.setUniformMat4("projection", shooterProj);
+			hemicubeVisibilityShader.useProgram();
+			hemicubeVisibilityShader.setUniformMat4("projection", shooterProj);
 
-				std::vector<unsigned int> visibilityTextures = createHemicubeTextures(mainModel, hemicubeVisibilityShader, model, shooterViews, visibilityTextureSize, shooterWorldspacePos, shooterWorldspaceNormal);
-
+			std::vector<unsigned int> visibilityTextures =
+					createHemicubeTextures(
+							mainModel,
+							hemicubeVisibilityShader,
+							model,
+							shooterViews,
+							visibilityTextureSize,
+							shooterWorldspacePos,
+							shooterWorldspaceNormal
+					);
 				debugTextures = visibilityTextures;
 
 				debugTexture = visibilityTextures[1];
@@ -354,15 +434,22 @@ void Renderer::startRenderer(std::string objectFilepath) {
 				++iterationNumber;
 
 				//Uncomment this to resume manual iteration
-				//doRadiosityIteration = false;
+				doRadiosityIteration = false;
 			}
 			else {
 				while (!meshSelectionNeeded) {
-					selectMeshBasedShooter(mainModel, shooterRadiance, shooterWorldspacePos, shooterWorldspaceNormal, shooterUV, shooterMesh);
+					selectMeshBasedShooter(
+							mainModel,
+							shooterRadiance,
+							shooterWorldspacePos,
+							shooterWorldspaceNormal,
+							shooterUV,
+							shooterMesh
+					);
 
-					std::cout << shooterWorldspaceNormal.x << std::endl;
-					std::cout << shooterWorldspaceNormal.y << std::endl;
-					std::cout << shooterWorldspaceNormal.z << std::endl;
+					// std::cout << shooterWorldspaceNormal.x << std::endl;
+					// std::cout << shooterWorldspaceNormal.y << std::endl;
+					// std::cout << shooterWorldspaceNormal.z << std::endl;
 
 					//Used as an "out" variable for createHemicubeTextures()
 					std::vector<glm::mat4> shooterViews;
@@ -419,17 +506,17 @@ void Renderer::startRenderer(std::string objectFilepath) {
 
 		for (unsigned int i = 0; i < mainModel.meshes.size(); ++i) {
 			if (mainModel.meshes[i].isLamp) {
-				finalRenderShader.useProgram();
+				simpleShader.useProgram();
 
-				finalRenderShader.setUniformMat4("projection", projection);
-				finalRenderShader.setUniformMat4("view", view);
+				simpleShader.setUniformMat4("projection", projection);
+				simpleShader.setUniformMat4("view", view);
 
-				glm::mat4 lampModel = glm::mat4();
+				glm::mat4 lampModel(1.0f);
 
 				lampModel = glm::translate(lampModel, lightLocations[lampCounter]);
 				lampModel = glm::scale(lampModel, glm::vec3(lampScale));
 				//The uniform for the lamp's model is just "model"
-				finalRenderShader.setUniformMat4("model", lampModel);
+				simpleShader.setUniformMat4("model", lampModel);
 
 				
 				unsigned int irradianceID;
@@ -446,20 +533,20 @@ void Renderer::startRenderer(std::string objectFilepath) {
 				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 
 				glActiveTexture(GL_TEXTURE0);
-				finalRenderShader.setUniformInt("irradianceTexture", 0);
+				simpleShader.setUniformInt("irradianceTexture", 0);
 				glBindTexture(GL_TEXTURE_2D, irradianceID);
 				
 
-				mainModel.meshes[i].draw(finalRenderShader);
+				mainModel.meshes[i].draw(simpleShader);
 
 				glDeleteTextures(1, &irradianceID);
 
 				++lampCounter;
 			}
 			else {
-				finalRenderShader.useProgram();
+				simpleShader.useProgram();
 
-				finalRenderShader.setUniformMat4("model", model);
+				simpleShader.setUniformMat4("model", model);
 
 				
 				unsigned int irradianceID;
@@ -484,15 +571,21 @@ void Renderer::startRenderer(std::string objectFilepath) {
 				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 
 				glActiveTexture(GL_TEXTURE0);
-				finalRenderShader.setUniformInt("irradianceTexture", 0);
+				simpleShader.setUniformInt("irradianceTexture", 0);
 				glBindTexture(GL_TEXTURE_2D, irradianceID);
 				
 
-				mainModel.meshes[i].draw(finalRenderShader);
+				mainModel.meshes[i].draw(simpleShader);
 
 				glDeleteTextures(1, &irradianceID);
 			}
 		}
+
+		simpleShader.useProgram();
+
+		simpleShader.setUniformMat4("model", model);
+		simpleShader.setUniformMat4("view", view);
+		simpleShader.setUniformMat4("projection", projection);
 
 		//If framebuffer deugging is needed, check if debugInitialised == true
 		if (false) {
@@ -514,7 +607,7 @@ void Renderer::startRenderer(std::string objectFilepath) {
 //former way would likely be beneficial
 
 //This function has to be called by the user after the lights are placed but before the start of the radiosity iteration
-void Renderer::preprocess(ObjectModel& model, Shader& shader, glm::mat4& mainObjectModelMatrix) {
+void Renderer::preprocess(Model& model, Shader& shader, glm::mat4& mainObjectModelMatrix) {
 	unsigned int preprocessFramebuffer;
 
 	glGenFramebuffers(1, &preprocessFramebuffer);
@@ -580,6 +673,7 @@ void Renderer::preprocess(ObjectModel& model, Shader& shader, glm::mat4& mainObj
 
 	for (unsigned int i = 0; i < model.meshes.size(); ++i) {
 
+		model.meshes[i].texturespaceShooterIndices.clear();
 		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
 		shader.useProgram();
@@ -637,16 +731,31 @@ void Renderer::preprocess(ObjectModel& model, Shader& shader, glm::mat4& mainObj
 			}
 		}
 
-		if (attenuationType == static_cast<int>(ATTENUATION::ATT_LINEAR) || attenuationType == static_cast<int>(ATTENUATION::ATT_QUAD)) {
-			model.meshes[i].texelArea = 1.0;
+		if (
+			attenuationType == static_cast<int>(ATTENUATION::ATT_LINEAR) ||
+			attenuationType == static_cast<int>(ATTENUATION::ATT_QUAD)
+		) {
+			model.meshes[i].texelArea = 1.0f;
+		}
+		else if (!model.meshes[i].texturespaceShooterIndices.empty()) {
+			model.meshes[i].texelArea =
+				1.0f +
+				model.meshes[i].overallArea /
+				model.meshes[i].texturespaceShooterIndices.size();
 		}
 		else {
-			//1.0 + ... is to prevent downscaling, which usually makes scenes way too dark
-			model.meshes[i].texelArea = 1.0 + model.meshes[i].overallArea / model.meshes[i].texturespaceShooterIndices.size();
+			model.meshes[i].texelArea = 1.0f;
 		}
 	}
 
-	//Delete textures here if they are not needed anymore
+  // Cleaning
+  glDeleteTextures(1, &worldspacePosData);
+	glDeleteTextures(1, &worldspaceNormalData);
+	glDeleteTextures(1, &idData);
+	glDeleteTextures(1, &uvData);
+
+	glDeleteRenderbuffers(1, &depth);
+	glDeleteFramebuffers(1, &preprocessFramebuffer);
 	glReadBuffer(GL_COLOR_ATTACHMENT0);
 	glViewport(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
 	glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -654,7 +763,7 @@ void Renderer::preprocess(ObjectModel& model, Shader& shader, glm::mat4& mainObj
 
 //Only to be called after the preprocess function
 //This function draws a 1x1 mipmap of every mesh into a screen-aligned quad, their depth weighted with the mipmap value and reads back the resulting 1x1 texture
-unsigned int Renderer::selectShooterMesh(ObjectModel& model, Shader& shooterMeshSelectionShader, unsigned int& screenAlignedQuadVAO) {
+unsigned int Renderer::selectShooterMesh(Model& model, Shader& shooterMeshSelectionShader, unsigned int& screenAlignedQuadVAO) {
 	unsigned int shooterSelectionFramebuffer;
 
 	glGenFramebuffers(1, &shooterSelectionFramebuffer);
@@ -765,7 +874,7 @@ unsigned int Renderer::selectShooterMesh(ObjectModel& model, Shader& shooterMesh
 	return chosenShooterMeshID;
 }
 
-void Renderer::selectMeshBasedShooter(ObjectModel& model, glm::vec3& shooterRadiance, glm::vec3& shooterWorldspacePos, glm::vec3& shooterWorldspaceNormal, glm::vec2& shooterUV, unsigned int& shooterMeshIndex) {
+void Renderer::selectMeshBasedShooter(Model& model, glm::vec3& shooterRadiance, glm::vec3& shooterWorldspacePos, glm::vec3& shooterWorldspaceNormal, glm::vec2& shooterUV, unsigned int& shooterMeshIndex) {
 	unsigned int texelIndex = model.meshes[shooterMeshIndex].texturespaceShooterIndices[shooterIndex];
 
 	//Find the radiance of the next shooter
@@ -789,8 +898,11 @@ void Renderer::selectMeshBasedShooter(ObjectModel& model, glm::vec3& shooterRadi
 
 	shooterWorldspaceNormal = glm::vec3(model.meshes[shooterMeshIndex].worldspaceNormalData[texelIndex], model.meshes[shooterMeshIndex].worldspaceNormalData[texelIndex + 1], model.meshes[shooterMeshIndex].worldspaceNormalData[texelIndex + 2]);
 
-	shooterUV = glm::vec3(model.meshes[shooterMeshIndex].uvData[texelIndex], model.meshes[shooterMeshIndex].uvData[texelIndex + 1], model.meshes[shooterMeshIndex].uvData[texelIndex + 2]);
-
+	shooterUV = glm::vec2(
+		model.meshes[shooterMeshIndex].uvData[texelIndex],
+		model.meshes[shooterMeshIndex].uvData[texelIndex + 1]
+	);
+	
 	//Set the shooter's RGB radiance to 0
 	model.meshes[shooterMeshIndex].radianceData[texelIndex] = 0.0f;
 	model.meshes[shooterMeshIndex].radianceData[texelIndex + 1] = 0.0f;
@@ -808,9 +920,8 @@ void Renderer::selectMeshBasedShooter(ObjectModel& model, glm::vec3& shooterRadi
 	}
 }
 
-
 //Old shooter selection function: selects the texel with the highest energy but it is incredibly slow - replaced by the mesh-based shooter selection functions
-void Renderer::selectShooter(ObjectModel& model, glm::vec3& shooterRadiance, glm::vec3& shooterWorldspacePos, glm::vec3& shooterWorldspaceNormal, glm::vec2& shooterUV, int& shooterMeshIndex) {
+void Renderer::selectShooter(Model& model, glm::vec3& shooterRadiance, glm::vec3& shooterWorldspacePos, glm::vec3& shooterWorldspaceNormal, glm::vec2& shooterUV, int& shooterMeshIndex) {
 	float maxLuminance = 0.0f;
 
 
@@ -846,7 +957,10 @@ void Renderer::selectShooter(ObjectModel& model, glm::vec3& shooterRadiance, glm
 					shooterWorldspacePos = glm::vec3(model.meshes[i].worldspacePosData[j], model.meshes[i].worldspacePosData[j + 1], model.meshes[i].worldspacePosData[j + 2]);
 					shooterWorldspaceNormal = glm::vec3(model.meshes[i].worldspaceNormalData[j], model.meshes[i].worldspaceNormalData[j + 1], model.meshes[i].worldspaceNormalData[j + 2]);
 
-					shooterUV = glm::vec3(model.meshes[i].uvData[j], model.meshes[i].uvData[j + 1], model.meshes[i].uvData[j + 2]);
+					shooterUV = glm::vec2(
+						model.meshes[shooterMeshIndex].uvData[j],
+						model.meshes[shooterMeshIndex].uvData[j + 1]
+					);
 
 					shooterMeshIndex = i;
 
@@ -866,7 +980,7 @@ void Renderer::selectShooter(ObjectModel& model, glm::vec3& shooterRadiance, glm
 }
 
 //Old visibility texture function - creates a texture with hemisphere visibility calculation - produced way too many artifacts and thus it is replaced by the hemicube visibility function
-unsigned int Renderer::createVisibilityTexture(ObjectModel& model, Shader& visibilityShader, glm::mat4& mainObjectModelMatrix, glm::mat4& viewMatrix, unsigned int& resolution) {
+unsigned int Renderer::createVisibilityTexture(Model& model, Shader& visibilityShader, glm::mat4& mainObjectModelMatrix, glm::mat4& viewMatrix, unsigned int& resolution) {
 	unsigned int visibilityFramebuffer;
 
 	glGenFramebuffers(1, &visibilityFramebuffer);
@@ -938,7 +1052,7 @@ unsigned int Renderer::createVisibilityTexture(ObjectModel& model, Shader& visib
 
 //TODO: This function could definitely use some refactoring down the line, but it does work
 std::vector<unsigned int> Renderer::createHemicubeTextures(
-	ObjectModel& model,
+	Model& model,
 	Shader& hemicubeShader,
 	glm::mat4& mainObjectModelMatrix,
 	std::vector<glm::mat4>& viewMatrices,
@@ -946,8 +1060,10 @@ std::vector<unsigned int> Renderer::createHemicubeTextures(
 	glm::vec3& shooterWorldspacePos,
 	glm::vec3& shooterWorldspaceNormal) {
 
-	float borderColour[] = { 0.0f, 0.0f, 0.0f, 1.0f };
+	glm::mat4 lampModel = glm::mat4(1.0f);
+	viewMatrices.clear();
 
+	float borderColour[] = { 0.0f, 0.0f, 0.0f, 1.0f };
 
 	//For an explanation take a look at the "double up" part in the report
 	glm::vec3 worldUp = glm::vec3(0.0f, 1.0f, 0.0f);
@@ -992,7 +1108,7 @@ std::vector<unsigned int> Renderer::createHemicubeTextures(
 	First let's have a function that creates a texture for a hemicube depth map
 
 	unsigned int Renderer::createHemicubeDepthMapTexture(const unsigned int resolution) {
-		float borderColour[] = { 0.0f, 0.0f, 0.0f, 1.0f };
+		glm::mat4 lampModel = glm::mat4(1.0f);
 		unsigned int depthMapTexture;
 
 		glGenTextures(1, &depthMapTexture);
@@ -1350,7 +1466,7 @@ std::vector<unsigned int> Renderer::createHemicubeTextures(
 }
 
 //The shooter information has to be bound to the lightmapUpdateShader before calling this function
-void Renderer::updateLightmaps(ObjectModel& model, Shader& lightmapUpdateShader, glm::mat4& mainObjectModelMatrix, std::vector<glm::mat4>& viewMatrices, std::vector<unsigned int>& visibilityTextures) {
+void Renderer::updateLightmaps(Model& model, Shader& lightmapUpdateShader, glm::mat4& mainObjectModelMatrix, std::vector<glm::mat4>& viewMatrices, std::vector<unsigned int>& visibilityTextures) {
 
 	unsigned int lightmapFramebuffer;
 
@@ -1511,7 +1627,7 @@ void Renderer::updateLightmaps(ObjectModel& model, Shader& lightmapUpdateShader,
 }
 
 //Multisampled version of the preprocess function
-void Renderer::preprocessMultisample(ObjectModel& model, Shader& shader, glm::mat4& mainObjectModelMatrix, Shader& resolveShader, unsigned int& screenAlignedQuadVAO) {
+void Renderer::preprocessMultisample(Model& model, Shader& shader, glm::mat4& mainObjectModelMatrix, Shader& resolveShader, unsigned int& screenAlignedQuadVAO) {
 	unsigned int intermediateFramebuffer;
 
 	glGenFramebuffers(1, &intermediateFramebuffer);
@@ -1719,7 +1835,7 @@ void Renderer::preprocessMultisample(ObjectModel& model, Shader& shader, glm::ma
 }
 
 //Multisampled version of the lightmap update function
-void Renderer::updateLightmapsMultisample(ObjectModel& model, Shader& lightmapUpdateShader, glm::mat4& mainObjectModelMatrix, std::vector<glm::mat4>& viewMatrices, std::vector<unsigned int>& visibilityTextures, Shader& resolveShader, unsigned int& screenAlignedQuadVAO) {
+void Renderer::updateLightmapsMultisample(Model& model, Shader& lightmapUpdateShader, glm::mat4& mainObjectModelMatrix, std::vector<glm::mat4>& viewMatrices, std::vector<unsigned int>& visibilityTextures, Shader& resolveShader, unsigned int& screenAlignedQuadVAO) {
 
 	unsigned int intermediateFramebuffer;
 
@@ -1932,9 +2048,15 @@ void Renderer::updateLightmapsMultisample(ObjectModel& model, Shader& lightmapUp
 	glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
+/*
+				C-O-M-M-A-N-D-S
+*/
 void Renderer::processInput(GLFWwindow* window) {
-	if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS)
-		glfwSetWindowShouldClose(window, true);
+
+	// Quit
+  if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS) {
+    glfwSetWindowShouldClose(window, true);
+	}
 
 	//The WASD keys are Camera-related and thus are based on
 	//https://learnopengl.com/Getting-started/Camera
@@ -1950,25 +2072,77 @@ void Renderer::processInput(GLFWwindow* window) {
 	if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS) {
 		camera.processKeyboard(RIGHT, deltaTime);
 	}
-	if (glfwGetKey(window, GLFW_KEY_R) == GLFW_PRESS) {
-		Shader::reloadShaders();
+
+	// Camera
+	if (glfwGetKey(window, GLFW_KEY_LEFT) == GLFW_PRESS) {
+		camera.rotateHorizontal(-0.03f);
 	}
-	if (glfwGetKey(window, GLFW_KEY_U) == GLFW_PRESS) {
-		addAmbient = true;
+  if (glfwGetKey(window, GLFW_KEY_RIGHT) == GLFW_PRESS) {
+		camera.rotateHorizontal(0.03f);
 	}
-	if (glfwGetKey(window, GLFW_KEY_I) == GLFW_PRESS) {
-		addAmbient = false;
+  if (glfwGetKey(window, GLFW_KEY_UP) == GLFW_PRESS) {
+    if (glfwGetKey(window, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS) {
+			camera.zoomCamera(-0.03f);
+		} else {
+			camera.rotateVertical(0.03f);
+		}
+  }
+  if (glfwGetKey(window, GLFW_KEY_DOWN) == GLFW_PRESS) {
+    if (glfwGetKey(window, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS) {
+      camera.zoomCamera(0.03f);
+		} else {
+			camera.rotateVertical(-0.03f);
+		}
+  }
+
+	// Reset perpective
+  if (glfwGetKey(window, GLFW_KEY_R) == GLFW_PRESS) {
+		camera.reset();
 	}
-	if (glfwGetKey(window, GLFW_KEY_E) == GLFW_PRESS) {
-		if (preprocessDone == 0) {
-			++preprocessDone;
+
+	// Switch between wireframed and full meshes
+	if (glfwGetKey(window, GLFW_KEY_P) == GLFW_PRESS
+	// && glfwGetKey(window, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS
+	) {
+		if (!wireframeKeyPressed) {
+			full_wireframe = !full_wireframe;
+			wireframeKeyPressed = true;
 		}
 	}
-	if (glfwGetKey(window, GLFW_KEY_Q) == GLFW_PRESS) {
-		doRadiosityIteration = false;
+	else {
+		wireframeKeyPressed = false;
+	}
+
+	if (full_wireframe) {
+		glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+	}
+	else {
+		glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
+	}
+
+	// Radiosity rendering
+  if (glfwGetKey(window, GLFW_KEY_U) == GLFW_PRESS) {
+		addAmbient = true;
+	}
+
+  if (glfwGetKey(window, GLFW_KEY_I) == GLFW_PRESS) {
+		addAmbient = false;
+	}
+
+  if (glfwGetKey(window, GLFW_KEY_E) == GLFW_PRESS) {
+    if (preprocessDone == 0) {
+      ++preprocessDone;
+		}
+  }
+
+  if (glfwGetKey(window, GLFW_KEY_Q) == GLFW_PRESS) {
+    doRadiosityIteration = false;
+	}
+
+	if (glfwGetKey(window, GLFW_KEY_F) == GLFW_PRESS) {
+		Shader::reloadShaders();
 	}
 }
-
 
 //This function is adapted from https://learnopengl.com/In-Practice/Debugging
 //Right now it is not in use
@@ -1999,17 +2173,21 @@ void Renderer::setParameters(int& rendererResolution, int& lightmapResolution, i
 }
 
 void mouse_button_callback(GLFWwindow* window, int button, int action, int mods) {
-	if (button == GLFW_MOUSE_BUTTON_LEFT && action == GLFW_PRESS) {
-		glm::vec3 cameraPosition = camera.position;
+    if (button == GLFW_MOUSE_BUTTON_LEFT && action == GLFW_PRESS) {
+        std::cout << "1: Left click detected" << std::endl;
 
-		lightLocations.push_back(cameraPosition);
+        glm::vec3 cameraPosition = camera.position;
+        lightLocations.push_back(cameraPosition);
 
-		//In the main render loop adds one lamp mesh to the mainObject
-		addLampMesh = true;
-	}
-	if (button == GLFW_MOUSE_BUTTON_RIGHT && action == GLFW_PRESS) {
-		doRadiosityIteration = true;
-	}
+        addLampMesh = true;
+
+        std::cout << "2: Lamp position registered" << std::endl;
+    }
+
+    if (button == GLFW_MOUSE_BUTTON_RIGHT && action == GLFW_PRESS) {
+        doRadiosityIteration = true;
+    }
+		
 }
 
 
@@ -2029,9 +2207,22 @@ void mouse_callback(GLFWwindow* window, double xPos, double yPos) {
 	lastX = xPos;
 	lastY = yPos;
 
-	camera.processMouse(xOffset, yOffset);
+	// camera.processMouse(xOffset, yOffset);
 }
 
 void framebuffer_size_callback(GLFWwindow* window, int width, int height) {
 	glViewport(0, 0, width, height);
+}
+
+bool key_pressed(GLFWwindow* window, int key) {
+  static std::unordered_map<int,bool> key_states;
+  if(glfwGetKey(window, key) == GLFW_PRESS) {
+    if(!key_states[key]) {
+      key_states[key] = true;
+      return true;
+    }
+  } else {
+    key_states[key] = false;
+  }
+  return false;
 }

@@ -2,22 +2,24 @@
 // https://learnopengl.com/code_viewer_gh.php?code=includes/learnopengl/model.h
 // and the corresponding tutorial
 
-
 // External
 #include "WavefrontMTL.h"
 
 // Custom
 #include "global_header.hpp"
-#include "class/ObjectModel.hpp"
+#include "class/Model.hpp"
 
 #include "obj_loader.hpp"
 #include "vboindexer.hpp"
 #include "bmp_loader.hpp"
 
+
 unsigned int loadTexture(
   const char* path,
   const std::string& directory
 ) {
+
+  // Original LearnOpenGL implementation using stb_image
 
   // stbi_set_flip_vertically_on_load(true);
 
@@ -39,13 +41,14 @@ unsigned int loadTexture(
   //   0
   // );
 
+  // Adapted BMP loading
   GLuint textureID = loadBMP_custom(fullFilepath.c_str());
 
   return textureID;
 }
 
 
-ObjectModel::ObjectModel(
+Model::Model(
   const std::string& path,
   bool isLamp,
   float scale
@@ -58,11 +61,13 @@ ObjectModel::ObjectModel(
 }
 
 
-void ObjectModel::loadModel(const std::string& path) {
+void Model::loadModel(const std::string& path) {
 
   directory = path.substr(0, path.find_last_of('/'));
 
+  // ------------------------------------------------------------
   // Original LearnOpenGL implementation using Assimp
+  // ------------------------------------------------------------
 
   /*
   Assimp::Importer importer;
@@ -153,26 +158,6 @@ void ObjectModel::loadModel(const std::string& path) {
   }
 
   // ------------------------------------------------------------
-  // Load material textures
-  // ------------------------------------------------------------
-
-  std::vector<Texture> textures;
-
-  for(const mtl::Material& material : mtl_loader.materials()) {
-
-    Texture texture;
-
-    std::string texture_path =
-      directory + "/" + material.map_Kd.file.value;
-
-    texture.ID = loadBMP_custom(texture_path.c_str());
-    texture.type = "texture_diffuse";
-    texture.path = material.map_Kd.file.value;
-
-    textures.push_back(texture);
-  }
-
-  // ------------------------------------------------------------
   // Group indices by material
   // ------------------------------------------------------------
 
@@ -226,18 +211,43 @@ void ObjectModel::loadModel(const std::string& path) {
       }
     }
 
+    // ----------------------------------------------------------
+    // Find corresponding material texture
+    // ----------------------------------------------------------
+
     std::vector<Texture> mesh_textures;
 
-    for(const Texture& texture : textures) {
-      if(texture.path.empty()) {
+    for(const mtl::Material& mtl_material : mtl_loader.materials()) {
+
+      if(mtl_material.name.value != material.first) {
         continue;
       }
 
+      if(mtl_material.map_Kd.file.value.empty()) {
+        break;
+      }
+
+      Texture texture;
+
+      texture.ID = loadTexture(
+        mtl_material.map_Kd.file.value.c_str(),
+        directory
+      );
+
+      texture.type = "texture_diffuse";
+      texture.path = mtl_material.map_Kd.file.value;
+
       mesh_textures.push_back(texture);
+
+      break;
     }
 
+    // ----------------------------------------------------------
+    // Create Mesh
+    // ----------------------------------------------------------
+
     meshes.push_back(
-      ObjectMesh(
+      Mesh(
         mesh_vertices,
         mesh_indices,
         mesh_textures,
@@ -250,11 +260,11 @@ void ObjectModel::loadModel(const std::string& path) {
 
 
 // ------------------------------------------------------------
-// Original LearnOpenGL hierarchy processing
+// Original LearnOpenGL hierarchy processing using Assimp
 // ------------------------------------------------------------
 
 /*
-void ObjectModel::processNode(aiNode* node, const aiScene* scene) {
+void Model::processNode(aiNode* node, const aiScene* scene) {
 
   for(unsigned int i = 0; i < node->mNumMeshes; ++i) {
 
@@ -269,18 +279,18 @@ void ObjectModel::processNode(aiNode* node, const aiScene* scene) {
 }
 
 
-ObjectMesh ObjectModel::processMesh(
+Mesh Model::processMesh(
   aiMesh* mesh,
   const aiScene* scene
 ) {
 
-  // Original Assimp implementation retained for reference.
+  // Original LearnOpenGL implementation retained for reference.
 
 }
 */
 
 
-void ObjectModel::draw(Shader& shaderLoader) {
+void Model::draw(Shader& shaderLoader) {
 
   for(int i = 0; i < meshes.size(); ++i) {
     meshes[i].draw(shaderLoader);
@@ -289,11 +299,11 @@ void ObjectModel::draw(Shader& shaderLoader) {
 
 
 // ------------------------------------------------------------
-// Original material loading through Assimp
+// Original LearnOpenGL material loading through Assimp
 // ------------------------------------------------------------
 
 /*
-std::vector<Texture> ObjectModel::loadMaterialTextures(
+std::vector<Texture> Model::loadMaterialTextures(
   aiMaterial* material,
   aiTextureType type,
   std::string typeName
@@ -306,7 +316,7 @@ std::vector<Texture> ObjectModel::loadMaterialTextures(
 
 
 // Used for adding lamp objects
-void ObjectModel::addMesh(ObjectMesh mesh) {
+void Model::addMesh(Mesh mesh) {
 
   meshes.push_back(mesh);
 }

@@ -6,50 +6,58 @@
 #include "global_header.hpp"
 
 enum CameraMovement {
-	FORWARD,
-	BACKWARD,
-	LEFT,
-	RIGHT
+  FORWARD,
+  BACKWARD,
+  LEFT,
+  RIGHT
 };
-
 
 class Camera {
 public:
-	static const float YAW;
-	static const float PITCH;
-	static const float SPEED;
-	static const float SENSITIVTY;
-	static const float ZOOM;
+  static const float YAW;
+  static const float PITCH;
+  static const float SPEED;
+  static const float SENSITIVTY;
+  static const float ZOOM;
 
-	glm::vec3 position;
-	glm::vec3 front;
-	glm::vec3 up;
-	glm::vec3 right;
-	glm::vec3 worldUp;
+  glm::vec3 position;
+  glm::vec3 front;
+  glm::vec3 up;
+  glm::vec3 right;
+  glm::vec3 worldUp;
+  glm::vec3 target = glm::vec3(0.0f);
 
-	float yaw;
-	float pitch;
+  float yaw;
+  float pitch;
 
-	float movementSpeed;
-	float mouseSensitivity;
-	float zoom;
+  float movementSpeed;
+  float mouseSensitivity;
+  float zoom;
 
-	Camera(
-		glm::vec3 pos = glm::vec3(0.0f, 0.0f, 0.0f),
-		glm::vec3 upVec = glm::vec3(0.0f, 1.0f, 0.0f),
-		float yawAngle = YAW,
-		float pitchAngle = PITCH);
+  Camera(
+    glm::vec3 pos = glm::vec3(0.0f, 0.0f, 0.0f),
+    glm::vec3 upVec = glm::vec3(0.0f, 1.0f, 0.0f),
+    float yawAngle = YAW,
+    float pitchAngle = PITCH
+  );
 
-	glm::mat4 getViewMatrix();
+  glm::mat4 getViewMatrix();
 
-	void processKeyboard(CameraMovement direction, float deltaTime);
+  void processKeyboard(CameraMovement direction, float deltaTime);
+  void processMouse(float xOffset, float yOffset, GLboolean constrainPitch = true);
 
-	void processMouse(float xOffset, float yOffset, GLboolean constrainPitch = true);
+  void rotateHorizontal(float amount);
+  void rotateVertical(float amount);
+  void zoomCamera(float amount);
+  void reset();
+
 
 private:
+  void updateCameraVectors();
 
-	void updateCameraVectors();
-	
+  float angleHorizontal = 0.45f;
+  float angleVertical = 0.6f;
+  float distance = 0.5f;
 };
 
 #endif

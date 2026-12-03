@@ -1,18 +1,18 @@
 #version 450 core
 
-in vec3 fragPos;
-in vec3 normal;
-in vec2 textureCoord;
-in vec3 ID;
+in vec3 worldspacePosition;
+in vec3 worldspaceNormal;
+in vec3 triangleID;
+in vec2 uvCoordinates;
 
-layout (location = 0) out vec3 worldspacePosition;
-layout (location = 1) out vec3 worldspaceNormal;
-layout (location = 2) out vec3 triangleID;
-layout (location = 3) out vec3 UV;
+layout(location = 0) out vec3 worldspacePositionOut;
+layout(location = 1) out vec3 worldspaceNormalOut;
+layout(location = 2) out vec3 triangleIDOut;
+layout(location = 3) out vec3 uvCoordinatesOut;
 
 void main() {
-  worldspacePosition = fragPos;
-  worldspaceNormal = normal;
-  triangleID = ID;
-  UV = vec3(textureCoord, 0.0);
+    worldspacePositionOut = worldspacePosition;
+    worldspaceNormalOut = normalize(worldspaceNormal);
+    triangleIDOut = triangleID;
+    uvCoordinatesOut = vec3(uvCoordinates, 0.0);
 }
