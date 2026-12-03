@@ -8,7 +8,7 @@ Abaixo disponibilizo uma tabela com a descrição manual das tarefas. Também h�
 
 |Tarefa|Data|Início|Data|Fim|Tempo Decorrido|
 |---|---|---|---|---|---|
-|Criação do repositório|...|...|...|...|-1d|
+|Criação do repositório|1/11|...|1/11|...|-1d|
 |Instalação e tutoriais para Blender|27/11|8h|27/11|10h|-1d|
 |Modelagem do modelo Livro no Blender|27/11|10h|27/11|11h48|-1d|
 |Criação do parser para arquivos .obj|27/11|14h30|27/11|20h25|-1d|
@@ -21,4 +21,4 @@ Abaixo disponibilizo uma tabela com a descrição manual das tarefas. Também h�
 |Introdução de Controles de Câmera|30/11|8h30|30/11|13h40|-1d|
 |Introdução de Controles de mesh (wireframe/texturizado)|30/11|13h40|30/11|14h30|-1d|
 |Adaptação da estrutura geométrica do objeto para radiosidade|30/11|16h|30/11|18h|-1d|
-|Criação do framebuffer para as texturas e depthbuffer|
+|Criação do framebuffer para as texturas e depthbuffer|30/11|16h|...|...|...|
